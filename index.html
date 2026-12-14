@@ -200,7 +200,8 @@ async function loadFirebaseConfig() {
 }
 
 /* ====================== 자리 배치 ====================== */
-const SW = 3.0, SD = 5.2, LANE = 5.5, GAP = 5.5;
+// 칸 크기: 가로(PW)가 차 길이, 세로(PD)가 차 폭 — 차를 옆으로 넣는 가로 주차
+const PW = 6.6, PD = 4.4, LANE = 8.5, FRONT = 6.5, BACK = 11;
 let SINGLE = false; // 짝 없는 배치 여부 (현재 주차장 기준)
 const perDesk = cfg => cfg.single ? 1 : 2;
 function seatLabel(c, r, s) { return `${c + 1}분단 ${r + 1}째 줄` + (SINGLE ? '' : ` ${s ? '오른쪽' : '왼쪽'}`); }
@@ -208,11 +209,12 @@ function parseSid(sid) { const m = /^s(\d+)_(\d+)_(\d+)$/.exec(sid); return m ? 
 function sidLabel(sid) { const p = parseSid(sid); return p ? seatLabel(p.c, p.r, p.s) : ''; }
 function layout(cfg) {
   const C = cfg.cols, R = cfg.rows, spots = [];
-  const S = perDesk(cfg), lane = S === 1 ? 4.5 : LANE;
-  const totalW = C * S * SW + (C - 1) * lane, x0 = -totalW / 2;
+  const S = perDesk(cfg), lane = LANE;
+  const totalW = C * S * PW + (C - 1) * lane, x0 = -totalW / 2;
   for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) for (let s = 0; s < S; s++)
-    spots.push({ id: `s${c}_${r}_${s}`, c, r, s, x: x0 + c * (S * SW + lane) + s * SW + SW / 2, z: r * (SD + GAP) + SD / 2 });
-  return { spots, totalW, minX: x0 - lane, maxX: -x0 + lane, minZ: -GAP, maxZ: (R - 1) * (SD + GAP) + SD + GAP + 9 };
+    // 왼쪽 자리는 왼쪽 통로에서 오른쪽(+x)을 보고, 오른쪽 자리는 오른쪽 통로에서 왼쪽(-x)을 보고 들어감
+    spots.push({ id: `s${c}_${r}_${s}`, c, r, s, x: x0 + c * (S * PW + lane) + s * PW + PW / 2, z: r * PD + PD / 2, hd: (S === 2 && s === 1) ? -Math.PI / 2 : Math.PI / 2 });
+  return { spots, totalW, rowsEnd: R * PD, minX: x0 - lane, maxX: -x0 + lane, minZ: -FRONT, maxZ: R * PD + BACK };
 }
 function seatMap(room) { const m = {}; for (const [sid, v] of Object.entries(room?.seats || {})) if (v && v.n != null) m[sid] = v.n; return m; }
 
@@ -602,26 +604,32 @@ function buildLot(T, scene, cfg, L) {
   boardM.position.set(cx, 3.2, L.minZ - 0.62); scene.add(boardM);
   const frame = new T.Mesh(new T.BoxGeometry(bw + 0.6, 4.8, 0.3), new T.MeshLambertMaterial({ color: 0x8a5a2b }));
   frame.position.set(cx, 3.2, L.minZ - 0.8); scene.add(frame);
-  const spawn = { x: 0, z: L.maxZ - 4.5, h: 0 };
+  const spawn = { x: 0, z: L.maxZ - 3.2, h: 0 };
   const startLine = new T.Mesh(new T.PlaneGeometry(wX - 1, 0.6), new T.MeshBasicMaterial({ color: 0xffffff }));
   startLine.rotation.x = -Math.PI / 2; startLine.position.set(cx, 0.015, spawn.z - 2.6); scene.add(startLine);
   const ent = new T.Mesh(new T.PlaneGeometry(8, 2.2), new T.MeshBasicMaterial({ map: textTex(T, ['출발선'], { w: 512, h: 140, color: '#ffffff', font: 80 }), transparent: true }));
-  ent.rotation.x = -Math.PI / 2; ent.position.set(0, 0.02, L.maxZ - 9.5); scene.add(ent);
+  ent.rotation.x = -Math.PI / 2; ent.position.set(cx + 6.5, 0.02, spawn.z - 1.2); scene.add(ent);
+  // 통로 화살표
+  const arrowTex = textTex(T, ['↑'], { w: 128, h: 128, color: 'rgba(255,255,255,.75)', font: 110 });
+  const laneXs = [L.minX + LANE / 2, L.maxX - LANE / 2];
+  for (let c = 0; c < cfg.cols - 1; c++) { const sp = L.spots.filter(p => p.c === c && p.r === 0); const right = Math.max(...sp.map(p => p.x)) + PW / 2; laneXs.push(right + LANE / 2); }
+  for (const x of laneXs) { const a = new T.Mesh(new T.PlaneGeometry(2.2, 2.2), new T.MeshBasicMaterial({ map: arrowTex, transparent: true, depthWrite: false })); a.rotation.x = -Math.PI / 2; a.position.set(x, 0.02, L.rowsEnd + 2.2); scene.add(a); }
   const lineM = new T.MeshBasicMaterial({ color: 0xffffff });
   const spotObjs = {};
   for (const s of L.spots) {
-    for (const dx of [-SW / 2, SW / 2]) { const l = new T.Mesh(new T.PlaneGeometry(0.14, SD), lineM); l.rotation.x = -Math.PI / 2; l.position.set(s.x + dx, 0.015, s.z); scene.add(l); }
+    for (const dz of [-PD / 2, PD / 2]) { const l = new T.Mesh(new T.PlaneGeometry(PW, 0.14), lineM); l.rotation.x = -Math.PI / 2; l.position.set(s.x, 0.015, s.z + dz); scene.add(l); }
+    { const e = new T.Mesh(new T.PlaneGeometry(0.14, PD), lineM); e.rotation.x = -Math.PI / 2; e.position.set(s.x + Math.sin(s.hd) * PW / 2, 0.015, s.z); scene.add(e); }
     const fillMat = new T.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0 });
-    const fill = new T.Mesh(new T.PlaneGeometry(SW - 0.2, SD - 0.1), fillMat); fill.rotation.x = -Math.PI / 2; fill.position.set(s.x, 0.01, s.z); scene.add(fill);
-    const lbl = new T.Mesh(new T.PlaneGeometry(SW - 0.4, (SW - 0.4) * 0.75), new T.MeshBasicMaterial({ map: textTex(T, [`${s.c + 1}분단`, `${s.r + 1}줄` + (cfg.single ? '' : ` ${s.s ? '오' : '왼'}`)], { w: 256, h: 192, color: 'rgba(255,255,255,.85)', font: 56 }), transparent: true, depthWrite: false }));
-    lbl.rotation.x = -Math.PI / 2; lbl.position.set(s.x, 0.02, s.z + 0.8); scene.add(lbl);
+    const fill = new T.Mesh(new T.PlaneGeometry(PW - 0.1, PD - 0.2), fillMat); fill.rotation.x = -Math.PI / 2; fill.position.set(s.x, 0.01, s.z); scene.add(fill);
+    const lbl = new T.Mesh(new T.PlaneGeometry(PW - 0.8, (PW - 0.8) * 0.5), new T.MeshBasicMaterial({ map: textTex(T, [`${s.c + 1}분단 ${s.r + 1}줄` + (cfg.single ? '' : ` ${s.s ? '오' : '왼'}`)], { w: 384, h: 192, color: 'rgba(255,255,255,.85)', font: 58 }), transparent: true, depthWrite: false }));
+    lbl.rotation.x = -Math.PI / 2; lbl.position.set(s.x, 0.02, s.z); scene.add(lbl);
     spotObjs[s.id] = { s, fillMat };
   }
   const coneG = new T.ConeGeometry(0.38, 1.0, 14), coneM = new T.MeshLambertMaterial({ color: 0xff7a1a });
-  const barG = new T.BoxGeometry(0.16, 0.16, 3.6), barM = new T.MeshLambertMaterial({ color: 0xffffff });
+  const barG = new T.BoxGeometry(3.6, 0.16, 0.16), barM = new T.MeshLambertMaterial({ color: 0xffffff });
   function makeBlock(s) {
     const g = new T.Group();
-    for (const dz of [-1.7, 0, 1.7]) { const c = new T.Mesh(coneG, coneM); c.position.set(0, 0.5, dz); g.add(c); }
+    for (const dx of [-1.7, 0, 1.7]) { const c = new T.Mesh(coneG, coneM); c.position.set(dx, 0.5, 0); g.add(c); }
     const bar = new T.Mesh(barG, barM); bar.position.y = 0.8; g.add(bar);
     g.position.set(s.x, 0, s.z); return g;
   }
@@ -634,7 +642,7 @@ function syncLotObjects(T, scene, lot, L, room, store, excludeIdx, labelScale = 
   for (const [sid, n] of Object.entries(bySeat)) {
     if (n === excludeIdx || others[sid]) continue;
     const s = L.spots.find(p => p.id === sid); if (!s) continue;
-    const m = makeCar(T, COLORS[n % COLORS.length]); m.position.set(s.x, 0, s.z);
+    const m = makeCar(T, COLORS[n % COLORS.length]); m.position.set(s.x, 0, s.z); m.rotation.y = -s.hd;
     const sp = nameSprite(T, cfg.names[n] ?? '?', false);
     if (labelScale !== 1) { sp.scale.multiplyScalar(labelScale); sp.position.y = 2.2 + labelScale; }
     m.add(sp); scene.add(m); others[sid] = { n, mesh: m };
@@ -645,8 +653,8 @@ function syncLotObjects(T, scene, lot, L, room, store, excludeIdx, labelScale = 
   }
   const at = sid => L.spots.find(p => p.id === sid);
   return [
-    ...Object.keys(others).map(sid => { const s = at(sid); return { x: s.x, z: s.z, hx: 0.95, hz: 1.95 }; }),
-    ...Object.keys(blocks).map(sid => { const s = at(sid); return { x: s.x, z: s.z, hx: 0.4, hz: 2.1 }; })
+    ...Object.keys(others).map(sid => { const s = at(sid); return { x: s.x, z: s.z, hx: 1.95, hz: 0.95 }; }),
+    ...Object.keys(blocks).map(sid => { const s = at(sid); return { x: s.x, z: s.z, hx: 2.1, hz: 0.4 }; })
   ];
 }
 
@@ -670,21 +678,21 @@ function createMiniMap(canvas) {
     const bw = Math.min(L.totalW, 22) * s, mid = X(0);
     c.fillStyle = '#2f5d46'; rr(c, mid - bw / 2, 0.5 * s, bw, 2 * s, 4); c.fill();
     c.fillStyle = '#fff'; c.font = `bold ${Math.max(11, s * 1.1)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('칠판', mid, 1.5 * s);
-    c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(X(L.minX + 0.5), Y(L.maxZ - 7.4), (L.maxX - L.minX - 1) * s, 0.5 * s);
+    c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(X(L.minX + 0.5), Y(L.maxZ - 5.8 - 0.25), (L.maxX - L.minX - 1) * s, 0.5 * s);
     const bySeat = seatMap(room), blocked = cfg.blocked || {}, fs = Math.max(10, Math.min(15, s * 0.95));
     const parked = new Set(Object.values(bySeat));
     for (const sp of L.spots) {
-      const x = X(sp.x - SW / 2), y = Y(sp.z - SD / 2), w = SW * s, hh = SD * s;
+      const x = X(sp.x - PW / 2), y = Y(sp.z - PD / 2), w = PW * s, hh = PD * s;
       c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = Math.max(1, s * 0.12);
-      c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + hh); c.moveTo(x + w, y); c.lineTo(x + w, y + hh); c.stroke();
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.moveTo(x, y + hh); c.lineTo(x + w, y + hh); const ex = Math.sin(sp.hd) > 0 ? x + w : x; c.moveTo(ex, y); c.lineTo(ex, y + hh); c.stroke();
       const n = bySeat[sp.id];
       if (n != null) {
-        c.fillStyle = hex(COLORS[n % COLORS.length]); rr(c, X(sp.x - 0.9), Y(sp.z - 1.9), 1.8 * s, 3.8 * s, 3); c.fill();
+        c.fillStyle = hex(COLORS[n % COLORS.length]); rr(c, X(sp.x - 1.9), Y(sp.z - 0.9), 3.8 * s, 1.8 * s, 3); c.fill();
         label2d(c, cfg.names[n] ?? '?', X(sp.x), Y(sp.z), fs, '#1d2433', 'rgba(255,255,255,.92)');
       } else if (blocked[sp.id]) {
         c.fillStyle = 'rgba(255,140,50,.95)'; c.font = `bold ${fs * 1.6}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✕', X(sp.x), Y(sp.z));
       } else {
-        c.fillStyle = 'rgba(255,255,255,.45)'; c.font = `${Math.min(fs * 0.85, SW * s * (cfg.single ? 0.3 : 0.26))}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillStyle = 'rgba(255,255,255,.45)'; c.font = `${Math.min(fs * 0.85, PD * s * 0.4)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
         c.fillText(`${sp.c + 1}-${sp.r + 1}` + (cfg.single ? '' : (sp.s ? '오' : '왼')), X(sp.x), Y(sp.z));
       }
     }
@@ -786,11 +794,10 @@ function createLive(T, root, room0) {
     if (hint.textContent !== ht) hint.textContent = ht;
   }
   function camPlace() {
-    const aspect = cam.aspect || 1.6;
-    const fitZ = lot.wZ * 0.62, fitX = lot.wX * 0.62 / Math.min(aspect, 1.8);
-    const span = Math.max(fitZ, fitX);
-    if (view === 0) { cam.position.set(lot.cx, span * 1.2, lot.cz + span * 1.15); cam.lookAt(lot.cx, 0, lot.cz + 1); }
-    else { cam.position.set(lot.cx, span * 2.05, lot.cz - 1.5); cam.lookAt(lot.cx, 0, lot.cz - 1.51); }
+    const aspect = cam.aspect || 1.6, k = 0.933; // 2·tan(25°)
+    const d = Math.max((lot.wZ + 6) / k, (lot.wX + 4) / (k * aspect));
+    if (view === 0) { cam.position.set(lot.cx, d * 0.8, lot.cz + d * 0.62); cam.lookAt(lot.cx, 0, lot.cz + 0.5); }
+    else { cam.position.set(lot.cx, d, lot.cz - 1); cam.lookAt(lot.cx, 0, lot.cz - 1.01); }
   }
   function resize() { const w = root.clientWidth, hh = root.clientHeight; renderer.setSize(w, hh); cam.aspect = w / hh; cam.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
@@ -915,7 +922,7 @@ function createDrive(T, root) {
     return (c.startAt || 0) + (any && !ld['n' + myIdx] ? (c.leadSec || 5) * 1000 : 0);
   }
   function seatTaken(sid) { const v = room?.seats?.[sid]; return v && v.n != null ? v.n : null; }
-  function spotUnder() { for (const s of L.spots) if (Math.abs(car.x - s.x) < SW / 2 - 0.35 && Math.abs(car.z - s.z) < SD / 2 - 0.45) return s; return null; }
+  function spotUnder() { for (const s of L.spots) if (Math.abs(car.x - s.x) < PW / 2 - 0.8 && Math.abs(car.z - s.z) < PD / 2 - 0.6) return s; return null; }
 
   async function park() {
     const s = spotUnder(); if (!s || busy || mySeat || C().locked || (C().blocked || {})[s.id] || backend.now() < startTime()) return;
@@ -959,8 +966,8 @@ function createDrive(T, root) {
       const s = L.spots.find(p => p.id === newSeat);
       const byMe = justParked === newSeat; justParked = null;
       const old = mySeat; mySeat = newSeat;
-      if (byMe) parkedAnim = { fx: car.x, fz: car.z, fh: car.h, tx: s.x, tz: s.z, t: 0 };
-      else { parkedAnim = null; car.x = s.x; car.z = s.z; car.h = 0; }
+      if (byMe) { let th = s.hd; if (Math.cos(car.h - th) < 0) th += Math.PI; parkedAnim = { fx: car.x, fz: car.z, fh: car.h, th, tx: s.x, tz: s.z, t: 0 }; }
+      else { parkedAnim = null; car.x = s.x; car.z = s.z; car.h = s.hd; }
       car.v = 0;
       showResult(newSeat, byMe ? null : (old ? '선생님이 자리를 옮겼어요' : '선생님이 자리를 정해 주었어요'));
     } else if (!newSeat && mySeat) {
@@ -1002,7 +1009,7 @@ function createDrive(T, root) {
     if (parkedAnim) {
       const a = parkedAnim; a.t = Math.min(1, a.t + dt / 0.7); const e = 1 - Math.pow(1 - a.t, 3);
       car.x = a.fx + (a.tx - a.fx) * e; car.z = a.fz + (a.tz - a.fz) * e;
-      const dh = Math.atan2(Math.sin(-a.fh), Math.cos(-a.fh)); car.h = a.fh + dh * e;
+      const dh = Math.atan2(Math.sin(a.th - a.fh), Math.cos(a.th - a.fh)); car.h = a.fh + dh * e;
       if (a.t >= 1) parkedAnim = null; return;
     }
     if (mySeat || C().locked || backend.now() < startTime()) { car.v = 0; return; }
@@ -1050,7 +1057,7 @@ function createDrive(T, root) {
   function camera(dt) {
     const fx = Math.sin(car.h), fz = -Math.cos(car.h);
     if (camMode === 'chase') { tgt.set(car.x - fx * 9, 6.5, car.z - fz * 9); look.set(car.x + fx * 4, 0.6, car.z + fz * 4); }
-    else { const span = Math.max(wX * 0.75, wZ * 0.95); tgt.set(cx, span * 1.05, cz + span * 0.38); look.set(cx, 0, cz - 1); }
+    else { const d = Math.max(wZ / 1.04, wX / (1.04 * cam.aspect)) * 1.05; tgt.set(cx, d * 0.93, cz + d * 0.36); look.set(cx, 0, cz); }
     const k = 1 - Math.exp(-dt * 4);
     cam.position.lerp(tgt, k); curLook.lerp(look, k); cam.lookAt(curLook);
   }
