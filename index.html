@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>우리 반 자리 주차장</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--ink:#1d2433;--sub:#667085;--line:#dde3ec;--pri:#2f6fed;--pri2:#e8f0ff;--ok:#16a34a;--warn:#e11d48;--yel:#facc15}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 14px;color:var(--ink)}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:700}
+button.danger{color:var(--warn);border-color:#f3c2cf}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff;color:var(--ink)}
+textarea{width:100%;min-height:180px;resize:vertical}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 18px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+h1{font-size:26px;margin:0 0 6px}h2{font-size:19px;margin:0 0 12px}
+.sub{color:var(--sub);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field label{font-weight:700;font-size:14px}
+.banner{background:#fff7d6;border:1px solid #f5dd7a;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:14px}
+.banner.err{background:#ffe8ee;border-color:#f7b5c6}
+.steps{padding-left:20px;line-height:1.75}.steps li{margin-bottom:10px}
+code,pre{background:#f1f3f7;border-radius:6px;padding:2px 6px;font-size:13px}
+pre{padding:12px;overflow:auto;white-space:pre}
+.roomlist button{text-align:left;width:100%;margin-bottom:8px}
+.board-top{display:grid;grid-template-columns:260px 1fr;gap:16px}
+@media(max-width:800px){.board-top{grid-template-columns:1fr}}
+.qrbox{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.qrbox .qr{background:#fff;padding:10px;border-radius:12px;border:1px solid var(--line)}
+.code{font-size:30px;font-weight:800;letter-spacing:4px}
+.url{font-size:12px;color:var(--sub);word-break:break-all}
+.stat{font-size:15px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:14px;background:#fff}
+.chip.claimed{background:var(--pri2);border-color:#b9cdfb}
+.chip.click{cursor:pointer}
+/* seat grid */
+.sg{display:inline-flex;flex-direction:column;gap:8px;align-items:center;max-width:100%;overflow-x:auto}
+.sg-board{background:#2f5d46;color:#fff;border-radius:8px;padding:6px 40px;font-weight:700;font-size:14px}
+.sg-row{display:flex;gap:22px}
+.sg-pair{display:flex;gap:4px}
+.sg-head{font-size:12px;color:var(--sub);text-align:center;font-weight:700}
+.sg-cell{width:84px;height:54px;border:1.5px dashed #c5cdd9;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fafbfd}
+.sg-cell .nm{font-weight:700;font-size:15px;line-height:1.2}
+.sg-cell .lb{font-size:10px;color:#98a2b3}
+.sg-cell.on{border:1.5px solid #9db7f5;background:var(--pri2)}
+.sg-cell.mine{border:2.5px solid var(--yel);background:#fff7cc}
+.sg-cell.click{cursor:pointer}.sg-cell.click:hover{outline:2px solid var(--warn)}
+.sg.big .sg-cell{width:108px;height:66px}.sg.big .sg-cell .nm{font-size:18px}
+/* join */
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.names button{padding:16px 8px;font-size:18px;font-weight:700}
+.names button.taken{background:#eef1f5;color:#98a2b3}
+/* drive */
+.drive{position:fixed;inset:0;background:#bfe3ff;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.drive canvas{display:block}
+.hud-top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.hud-top>*{pointer-events:auto}
+.pill{background:rgba(255,255,255,.92);border-radius:999px;padding:8px 14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.hint{position:absolute;top:62px;left:50%;transform:translateX(-50%);background:rgba(20,26,38,.8);color:#fff;padding:9px 16px;border-radius:12px;font-size:16px;font-weight:700;white-space:nowrap;pointer-events:none}
+.pad{position:absolute;bottom:18px;display:flex;gap:12px}
+.pad.l{left:18px}.pad.r{right:18px}
+.pad button{width:78px;height:78px;border-radius:50%;font-size:28px;background:rgba(255,255,255,.85);border:none;box-shadow:0 3px 10px rgba(0,0,0,.18);touch-action:none}
+.pad button.on{background:#ffe680}
+.parkbtn{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);font-size:22px;padding:16px 34px;border-radius:16px;font-weight:800;background:var(--ok);color:#fff;border:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.parkbtn:disabled{background:#8b95a5}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;text-align:center;padding:20px}
+.overlay{position:absolute;inset:0;background:rgba(15,20,30,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.overlay .card{max-width:640px;width:100%;text-align:center;max-height:92vh;overflow:auto}
+.big-msg{font-size:30px;font-weight:800;margin:4px 0}
+.seat-msg{font-size:20px;font-weight:700;color:var(--pri);margin-bottom:12px}
+.keys{font-size:13px;color:var(--sub);margin-top:4px}
+.toast{position:absolute;top:110px;left:50%;transform:translateX(-50%);background:var(--warn);color:#fff;padding:10px 18px;border-radius:12px;font-weight:700;font-size:16px}
+/* TV overlay */
+.tv{position:fixed;inset:0;background:#fff;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+.tv .code{font-size:64px}
+#print{display:none}
+@media print{
+  body>*:not(#print){display:none!important}
+  #print{display:block;padding:10mm;text-align:center}
+  #print h1{font-size:22px}
+  .sg-cell{width:110px;height:64px}.sg-cell .nm{font-size:18px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="print"></div>
+<script type="module">
+/* ====================== 공통 도구 ====================== */
+const qs = new URLSearchParams(location.search);
+const DEMO = qs.has('demo');
+const ROOM = (qs.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const $ = (s, r = document) => r.querySelector(s);
+const app = $('#app');
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) { if (c == null || c === false) continue; e.append(c instanceof Node ? c : document.createTextNode(String(c))); }
+  return e;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function iga(n) { const c = n.charCodeAt(n.length - 1); if (c >= 0xAC00 && c <= 0xD7A3) return n + ((c - 0xAC00) % 28 ? '이' : '가'); return n + '(이)가'; }
+const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+function clientId() {
+  let id = lsGet('pk_client', null);
+  if (!id) { id = 'c' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); lsSet('pk_client', id); }
+  return id;
+}
+// 체험 모드에서는 탭마다 다른 학생이 되도록 탭 단위로 구분
+const CLIENT = DEMO ? (sessionStorage.getItem('pk_tab') || (() => { const v = 't' + Math.random().toString(36).slice(2, 10); sessionStorage.setItem('pk_tab', v); return v; })()) : clientId();
+function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+function studentUrl(code) { const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('room', code); if (DEMO) u.searchParams.set('demo', '1'); return u.toString(); }
+function teacherUrl(extra = {}) { const u = new URL(location.href); u.search = ''; u.hash = ''; if (DEMO) u.searchParams.set('demo', '1'); for (const [k, v] of Object.entries(extra)) u.searchParams.set(k, v); return u.toString(); }
+
+/* ====================== 저장소: Firebase / 체험 모드 ====================== */
+class FirebaseBackend {
+  async init(cfg) {
+    const A = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+    this.d = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js');
+    this.db = this.d.getDatabase(A.initializeApp(cfg));
+  }
+  r(p) { return this.d.ref(this.db, p); }
+  watch(p, cb, onErr) { return this.d.onValue(this.r(p), s => cb(s.val()), e => onErr && onErr(e)); }
+  async get(p) { return (await this.d.get(this.r(p))).val(); }
+  set(p, v) { return this.d.set(this.r(p), v); }
+  update(p, v) { return this.d.update(this.r(p), v); }
+  remove(p) { return this.d.remove(this.r(p)); }
+  async tx(p, fn) { const res = await this.d.runTransaction(this.r(p), fn, { applyLocally: false }); return { committed: res.committed, value: res.snapshot.val() }; }
+}
+class DemoBackend {
+  constructor() { this.key = 'pk_demo_db'; this.w = new Set(); addEventListener('storage', e => { if (e.key === this.key) this.fire(); }); }
+  async init() {}
+  load() { return lsGet(this.key, {}) || {}; }
+  save(o) { lsSet(this.key, o); this.fire(); }
+  at(o, p) { return p.split('/').filter(Boolean).reduce((a, k) => (a == null ? null : (a[k] ?? null)), o); }
+  put(o, p, v) {
+    const ks = p.split('/').filter(Boolean); let a = o;
+    for (let i = 0; i < ks.length - 1; i++) { if (typeof a[ks[i]] !== 'object' || a[ks[i]] === null) a[ks[i]] = {}; a = a[ks[i]]; }
+    const last = ks[ks.length - 1]; if (v == null) delete a[last]; else a[last] = JSON.parse(JSON.stringify(v));
+  }
+  fire() { const o = this.load(); for (const w of this.w) { const s = JSON.stringify(this.at(o, w.p)); if (s !== w.last) { w.last = s; w.cb(JSON.parse(s)); } } }
+  watch(p, cb) { const w = { p, cb, last: undefined }; this.w.add(w); setTimeout(() => { w.last = JSON.stringify(this.at(this.load(), p)); cb(JSON.parse(w.last)); }, 0); return () => this.w.delete(w); }
+  async get(p) { return this.at(this.load(), p); }
+  async set(p, v) { const o = this.load(); this.put(o, p, v); this.save(o); }
+  async update(p, obj) { const o = this.load(); for (const [k, v] of Object.entries(obj)) this.put(o, p + '/' + k, v); this.save(o); }
+  async remove(p) { return this.set(p, null); }
+  async tx(p, fn) {
+    await new Promise(r => setTimeout(r, 60)); // 실제 네트워크처럼 약간 지연
+    const o = this.load(); const cur = this.at(o, p);
+    const nv = fn(cur == null ? null : JSON.parse(JSON.stringify(cur)));
+    if (nv === undefined) return { committed: false, value: cur };
+    this.put(o, p, nv); this.save(o); return { committed: true, value: nv };
+  }
+}
+
+async function loadFirebaseConfig() {
+  try {
+    const res = await fetch('config.js', { cache: 'no-store' });
+    if (!res.ok) return { ok: false, why: 'config.js 파일을 찾지 못했어요.' };
+    const t = await res.text();
+    const ms = [...t.matchAll(/firebaseConfig\s*=\s*\{/g)];
+    if (!ms.length) return { ok: false, why: 'config.js 안에서 firebaseConfig를 찾지 못했어요.' };
+    const m = ms[ms.length - 1];
+    let i = m.index + m[0].length - 1, depth = 0, j = i;
+    for (; j < t.length; j++) { if (t[j] === '{') depth++; else if (t[j] === '}') { depth--; if (depth === 0) break; } }
+    const obj = new Function('return (' + t.slice(i, j + 1) + ')')();
+    if (!obj || !obj.apiKey) return { ok: false, why: '아직 Firebase 설정이 붙여넣어지지 않았어요.' };
+    if (!obj.databaseURL && obj.projectId) obj.databaseURL = `https://${obj.projectId}-default-rtdb.firebaseio.com`;
+    return { ok: true, cfg: obj };
+  } catch (e) { return { ok: false, why: 'config.js 내용을 읽는 중 오류가 났어요. 중괄호와 쉼표를 확인해 주세요.' }; }
+}
+
+/* ====================== 자리 배치 ====================== */
+const SW = 3.0, SD = 5.2, LANE = 5.5, GAP = 5.5;
+function seatLabel(c, r, s) { return `${c + 1}분단 ${r + 1}째 줄 ${s ? '오른쪽' : '왼쪽'}`; }
+function parseSid(sid) { const m = /^s(\d+)_(\d+)_(\d+)$/.exec(sid); return m ? { c: +m[1], r: +m[2], s: +m[3] } : null; }
+function sidLabel(sid) { const p = parseSid(sid); return p ? seatLabel(p.c, p.r, p.s) : ''; }
+function layout(cfg) {
+  const C = cfg.cols, R = cfg.rows, spots = [];
+  const totalW = C * 2 * SW + (C - 1) * LANE, x0 = -totalW / 2;
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) for (let s = 0; s < 2; s++)
+    spots.push({ id: `s${c}_${r}_${s}`, c, r, s, x: x0 + c * (2 * SW + LANE) + s * SW + SW / 2, z: r * (SD + GAP) + SD / 2 });
+  return { spots, totalW, minX: x0 - LANE, maxX: -x0 + LANE, minZ: -GAP, maxZ: (R - 1) * (SD + GAP) + SD + GAP + 9 };
+}
+function seatMap(room) { const m = {}; for (const [sid, v] of Object.entries(room?.seats || {})) if (v && v.n != null) m[sid] = v.n; return m; }
+
+function seatGrid(cfg, room, { flip = false, mine = null, onSeat = null, big = false } = {}) {
+  const bySeat = seatMap(room);
+  const g = h('div', { class: 'sg' + (big ? ' big' : '') });
+  const board = h('div', { class: 'sg-board' }, flip ? '칠판 · 교탁 (선생님 쪽)' : '칠판');
+  let rows = [...Array(cfg.rows).keys()], cols = [...Array(cfg.cols).keys()];
+  if (flip) { rows.reverse(); cols.reverse(); }
+  const head = h('div', { class: 'sg-row' }, cols.map(c => h('div', { class: 'sg-pair sg-head', style: `width:${big ? 220 : 172}px;justify-content:center` }, `${c + 1}분단`)));
+  if (!flip) g.append(board, head);
+  for (const r of rows) {
+    const row = h('div', { class: 'sg-row' });
+    for (const c of cols) {
+      const pair = h('div', { class: 'sg-pair' });
+      for (const s of (flip ? [1, 0] : [0, 1])) {
+        const sid = `s${c}_${r}_${s}`, n = bySeat[sid];
+        const name = n != null ? (cfg.names[n] ?? '') : '';
+        const cell = h('div', { class: 'sg-cell' + (n != null ? ' on' : '') + (mine === sid ? ' mine' : '') },
+          h('span', { class: 'nm' }, name || ' '), h('span', { class: 'lb' }, `${r + 1}줄 ${s ? '오' : '왼'}`));
+        if (onSeat && n != null) { cell.classList.add('click'); cell.title = '눌러서 이 자리 비우기'; cell.onclick = () => onSeat(sid, n); }
+        pair.append(cell);
+      }
+      row.append(pair);
+    }
+    g.append(row);
+  }
+  if (flip) g.append(head, board);
+  return g;
+}
+
+function parseNames(text) {
+  const out = [];
+  for (let line of text.split(/\r?\n/)) {
+    line = line.trim(); if (!line) continue;
+    if (line.includes('\t')) {
+      const cells = line.split('\t').map(s => s.trim()).filter(Boolean);
+      const nn = cells.filter(s => !/^\d+\.?$/.test(s));
+      out.push(nn.length ? nn[nn.length - 1] : cells[cells.length - 1]);
+    } else {
+      for (const s of line.split(',').map(s => s.trim()).filter(Boolean)) out.push(s.replace(/^\d+\s*[.)]\s*|^\d+\s+/, '') || s);
+    }
+  }
+  return out.map(s => s.slice(0, 12));
+}
+
+/* ====================== 시작 ====================== */
+let backend;
+const banner = (text, err) => h('div', { class: 'banner' + (err ? ' err' : '') }, text);
+
+async function boot() {
+  if (DEMO) { backend = new DemoBackend(); await backend.init(); return route(); }
+  const conf = await loadFirebaseConfig();
+  if (!conf.ok) { if (ROOM) return renderStudentNotReady(); return renderGuide(conf.why); }
+  backend = new FirebaseBackend();
+  try { await backend.init(conf.cfg); } catch (e) { return ROOM ? renderStudentNotReady('서버에 연결하지 못했어요.') : renderGuide('Firebase를 불러오지 못했어요. 학교 인터넷에서 gstatic.com이 막혀 있는지 확인해 주세요.'); }
+  route();
+}
+function route() { if (ROOM) startStudent(); else renderTeacherHome(); }
+function demoBanner() {
+  return DEMO ? banner('체험 모드예요. 이 컴퓨터의 이 브라우저 안에서만 동작해요. 학생 화면을 새 탭으로 여러 개 열어 보면서 시험해 보세요. 실제 수업에서는 Firebase 설정 후 사용하세요.') : null;
+}
+
+/* ====================== 설정 안내 ====================== */
+function renderGuide(why) {
+  app.innerHTML = '';
+  const rules = `{\n  "rules": {\n    "rooms": {\n      "$room": {\n        ".read": true,\n        ".write": true\n      }\n    }\n  }\n}`;
+  app.append(h('div', { class: 'wrap' },
+    h('h1', {}, '우리 반 자리 주차장'),
+    h('p', { class: 'sub' }, '학생들이 QR을 찍고 각자 자동차를 운전해 빈 칸에 주차하면, 그 칸이 자기 자리가 됩니다. 먼저 주차한 학생이 자리를 차지해요.'),
+    why ? banner('처음 한 번만 설정이 필요해요 — ' + why) : null,
+    h('div', { class: 'card' },
+      h('h2', {}, '설정 전에 먼저 체험해 보기'),
+      h('p', { class: 'sub' }, '설정 없이 이 컴퓨터 한 대에서 교사 화면과 학생 화면을 탭으로 열어 볼 수 있어요.'),
+      h('button', { class: 'pri', onclick: () => location.href = teacherUrl({ demo: '1' }) }, '체험 모드 열기')),
+    h('div', { class: 'card' },
+      h('h2', {}, '처음 한 번 설정하기 (약 20분)'),
+      h('ol', { class: 'steps' },
+        h('li', {}, h('b', {}, 'Firebase 프로젝트 만들기 — '), h('a', { href: 'https://console.firebase.google.com', target: '_blank', rel: 'noopener' }, 'console.firebase.google.com'), '에 구글 계정으로 들어가 ‘프로젝트 만들기’를 누르고 이름을 정합니다(예: jari-parking). Google 애널리틱스는 꺼도 됩니다.'),
+        h('li', {}, h('b', {}, '실시간 데이터베이스 만들기 — '), '왼쪽 메뉴 ‘빌드 → Realtime Database → 데이터베이스 만들기’. 위치는 ', h('b', {}, '미국(us-central1)'), '을 고르고 ‘잠금 모드로 시작’을 선택합니다.'),
+        h('li', {}, h('b', {}, '규칙 바꾸기 — '), 'Realtime Database의 ‘규칙’ 탭에 아래 내용을 통째로 붙여넣고 ‘게시’를 누릅니다.', h('pre', {}, rules)),
+        h('li', {}, h('b', {}, '웹 앱 등록하고 설정 복사하기 — '), '‘프로젝트 개요’ 옆 톱니바퀴 → 프로젝트 설정 → 아래쪽 ‘내 앱’에서 웹 아이콘(</>)을 눌러 앱을 등록합니다(호스팅 체크는 하지 않음). 화면에 나오는 ', h('code', {}, 'const firebaseConfig = { ... };'), ' 부분을 복사합니다.'),
+        h('li', {}, h('b', {}, 'config.js에 붙여넣기 — '), '이 사이트를 올린 GitHub 저장소에서 config.js를 열고 연필(편집) 버튼을 눌러, 기존 내용을 지우고 복사한 내용을 붙여넣은 뒤 ‘Commit changes’를 누릅니다.'),
+        h('li', {}, h('b', {}, '1~2분 뒤 새로고침 — '), '이 안내 대신 ‘새 주차장 만들기’ 화면이 나오면 완료입니다.')),
+      h('p', { class: 'sub' }, '무료 요금제로 한 번에 약 100대 기기까지 동시에 접속할 수 있어 한 반 수업에는 충분합니다.'))
+  ));
+}
+function renderStudentNotReady(msg) {
+  app.innerHTML = '';
+  app.append(h('div', { class: 'wrap' }, h('div', { class: 'card' }, h('h2', {}, '주차장이 아직 준비되지 않았어요'), h('p', {}, msg || '선생님께 알려 주세요.'))));
+}
+
+/* ====================== 교사: 처음 화면 ====================== */
+const ROOMS_KEY = DEMO ? 'pk_rooms_demo' : 'pk_rooms';
+function renderTeacherHome() {
+  app.innerHTML = '';
+  const rooms = lsGet(ROOMS_KEY, []);
+  const open = qs.get('t');
+  if (open) return renderBoard(open);
+  const w = h('div', { class: 'wrap' },
+    h('h1', {}, '우리 반 자리 주차장'),
+    h('p', { class: 'sub' }, '학생들이 각자 기기로 운전해서 빈 칸에 주차하면 그 칸이 자기 자리가 됩니다. 먼저 주차한 학생이 자리를 차지해요.'),
+    demoBanner());
+  if (rooms.length) {
+    w.append(h('div', { class: 'card roomlist' }, h('h2', {}, '이 기기에서 만든 주차장'),
+      rooms.slice().reverse().map(r => h('button', { onclick: () => renderBoard(r.code) }, h('b', {}, r.title || '(이름 없음)'), `  ·  코드 ${r.code}  ·  ${new Date(r.created).toLocaleDateString('ko-KR')}`))));
+  }
+  w.append(renderCreateForm());
+  app.append(w);
+}
+function renderCreateForm() {
+  const title = h('input', { placeholder: '예: 1학년 7반 2학기 자리', value: '' });
+  const cols = h('select', {}, [1, 2, 3, 4, 5, 6].map(n => h('option', { value: n, selected: n === 3 }, n + '분단')));
+  const rows = h('select', {}, [1, 2, 3, 4, 5, 6, 7, 8].map(n => h('option', { value: n, selected: n === 5 }, n + '줄')));
+  const names = h('textarea', { placeholder: '한 줄에 한 명씩 붙여넣으세요.\n엑셀에서 번호·이름 두 칸을 복사해 붙여넣어도 이름만 골라냅니다.\n이름 대신 번호(1, 2, 3 …)만 써도 됩니다.' });
+  const info = h('div', { class: 'sub' });
+  const upd = () => { const n = parseNames(names.value).length, seats = cols.value * 2 * rows.value; info.textContent = `학생 ${n}명 · 자리 ${seats}칸` + (n > seats ? ' — 자리가 모자라요! 분단이나 줄을 늘려 주세요.' : ''); info.style.color = n > seats ? 'var(--warn)' : ''; };
+  for (const el of [cols, rows, names]) el.addEventListener('input', upd); upd();
+  const btn = h('button', { class: 'pri', onclick: async () => {
+    const list = parseNames(names.value), C = +cols.value, R = +rows.value;
+    if (!list.length) return alert('학생 명단을 입력해 주세요.');
+    if (list.length > C * 2 * R) return alert('자리가 학생 수보다 적어요.');
+    btn.disabled = true;
+    const code = newCode();
+    try {
+      await backend.set(`rooms/${code}`, { config: { title: title.value.trim().slice(0, 40), cols: C, rows: R, names: list, locked: false, created: Date.now() } });
+      const rs = lsGet(ROOMS_KEY, []); rs.push({ code, title: title.value.trim(), created: Date.now() }); lsSet(ROOMS_KEY, rs);
+      renderBoard(code);
+    } catch (e) { btn.disabled = false; alert('저장하지 못했어요. Firebase 규칙(설정 3단계)을 확인해 주세요.\n' + e.message); }
+  } }, '주차장 열기');
+  return h('div', { class: 'card' }, h('h2', {}, '새 주차장 만들기'),
+    h('div', { class: 'field' }, h('label', {}, '주차장 이름'), title),
+    h('div', { class: 'row', style: 'margin-bottom:14px' }, h('div', { class: 'field', style: 'margin:0' }, h('label', {}, '분단 수 (2명씩 짝)'), cols), h('div', { class: 'field', style: 'margin:0' }, h('label', {}, '줄 수'), rows)),
+    h('div', { class: 'field' }, h('label', {}, '학생 명단'), names, info),
+    h('p', { class: 'sub' }, '입력한 명단은 Firebase 서버에 저장됩니다. 개인정보가 걱정되면 번호만 쓰거나, 수업이 끝난 뒤 ‘주차장 삭제’를 눌러 지워 주세요.'),
+    btn);
+}
+
+/* ====================== 교사: 관리 화면 ====================== */
+let unwatchBoard = null;
+function renderBoard(code) {
+  if (unwatchBoard) unwatchBoard();
+  history.replaceState(null, '', teacherUrl({ t: code }));
+  app.innerHTML = '';
+  const url = studentUrl(code);
+  const qr = h('div', { class: 'qr' });
+  const titleEl = h('h1', {});
+  const stat = h('div', { class: 'stat' });
+  const gridBox = h('div', { style: 'text-align:center;overflow-x:auto' });
+  const pending = h('div', { class: 'chips' });
+  const lockBtn = h('button', {});
+  const err = h('div', {});
+  let room = null;
+  const w = h('div', { class: 'wrap' },
+    h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:10px' },
+      h('button', { onclick: () => { if (unwatchBoard) unwatchBoard(); history.replaceState(null, '', teacherUrl()); renderTeacherHome(); } }, '← 처음으로'),
+      h('div', { class: 'row' },
+        lockBtn,
+        h('button', { onclick: () => doPrint(false) }, '학생용 자리표 인쇄'),
+        h('button', { onclick: () => doPrint(true) }, '교사용 자리표 인쇄'),
+        h('button', { class: 'danger', onclick: async () => { if (confirm('모든 학생의 주차와 이름 선택을 지우고 처음부터 다시 할까요?')) await backend.update(`rooms/${code}`, { seats: null, claims: null }); } }, '전체 초기화'))),
+    demoBanner(), err,
+    h('div', { class: 'board-top' },
+      h('div', { class: 'card qrbox' }, h('div', { class: 'sub' }, 'QR을 찍거나 주소로 들어와요'), qr, h('div', { class: 'code' }, code), h('div', { class: 'url' }, url),
+        h('div', { class: 'row', style: 'justify-content:center' },
+          h('button', { onclick: () => showTV(code, url) }, 'TV로 크게 보기'),
+          h('button', { onclick: async () => { try { await navigator.clipboard.writeText(url); alert('주소를 복사했어요.'); } catch { prompt('주소를 복사하세요', url); } } }, '주소 복사'),
+          DEMO ? h('button', { class: 'pri', onclick: () => window.open(url, '_blank') }, '학생 화면 새 탭') : null)),
+      h('div', { class: 'card' }, titleEl, stat, h('div', { style: 'height:12px' }), gridBox,
+        h('p', { class: 'sub', style: 'text-align:center' }, '주차된 칸을 누르면 그 자리를 비울 수 있어요.'))),
+    h('div', { class: 'card' }, h('h2', {}, '아직 주차하지 않은 학생'), h('p', { class: 'sub' }, '파란색은 이름을 고르고 운전 중인 학생이에요. 이름을 잘못 고른 학생이 있으면 눌러서 이름 선택을 풀어 주세요.'), pending),
+    h('div', { style: 'text-align:right' }, h('button', { class: 'danger', onclick: async () => {
+      if (!confirm('이 주차장을 서버에서 완전히 삭제할까요? 자리표도 사라집니다. (먼저 인쇄해 두세요)')) return;
+      if (unwatchBoard) unwatchBoard(); await backend.remove(`rooms/${code}`);
+      lsSet(ROOMS_KEY, lsGet(ROOMS_KEY, []).filter(r => r.code !== code)); history.replaceState(null, '', teacherUrl()); renderTeacherHome();
+    } }, '주차장 삭제')));
+  app.append(w);
+  try { new QRCode(qr, { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M }); } catch { qr.textContent = 'QR을 만들지 못했어요. 주소를 알려 주세요.'; }
+
+  function doPrint(flip) {
+    if (!room) return;
+    const p = $('#print'); p.innerHTML = '';
+    p.append(h('h1', {}, (room.config.title || '자리표') + (flip ? ' (교사용)' : ' (학생용)')), seatGrid(room.config, room, { flip, big: true }));
+    setTimeout(() => window.print(), 50);
+  }
+  const timer = setTimeout(() => { if (!room) err.replaceChildren(banner('서버 응답이 늦어요. 학교 인터넷에서 firebaseio.com 주소가 막혀 있는지 확인해 주세요.', true)); }, 10000);
+  unwatchBoard = backend.watch(`rooms/${code}`, v => {
+    clearTimeout(timer); err.replaceChildren();
+    room = v;
+    if (!v || !v.config) { titleEl.textContent = '주차장을 찾을 수 없어요'; gridBox.replaceChildren(); stat.textContent = ''; return; }
+    const cfg = v.config, bySeat = seatMap(v), parkedIdx = new Set(Object.values(bySeat));
+    const claims = v.claims || {};
+    titleEl.textContent = cfg.title || '우리 반 자리 주차장';
+    stat.textContent = `${parkedIdx.size} / ${cfg.names.length}명 주차 완료` + (cfg.locked ? ' · 🔒 주차장 닫힘' : '');
+    lockBtn.textContent = cfg.locked ? '🔓 주차장 다시 열기' : '🔒 주차장 닫기';
+    lockBtn.onclick = () => backend.set(`rooms/${code}/config/locked`, !cfg.locked);
+    gridBox.replaceChildren(seatGrid(cfg, v, { onSeat: async (sid, n) => { if (confirm(`${cfg.names[n]} 학생의 자리(${sidLabel(sid)})를 비울까요?\n학생은 다시 운전해서 주차할 수 있어요.`)) await backend.remove(`rooms/${code}/seats/${sid}`); } }));
+    pending.replaceChildren(...cfg.names.map((nm, i) => {
+      if (parkedIdx.has(i)) return null;
+      const claimed = !!claims['n' + i];
+      return h('span', { class: 'chip' + (claimed ? ' claimed click' : ''), title: claimed ? '눌러서 이름 선택 풀기' : '', onclick: claimed ? async () => { if (confirm(`${nm} 이름 선택을 풀까요?`)) await backend.remove(`rooms/${code}/claims/n${i}`); } : null }, nm);
+    }).filter(Boolean));
+    if (!pending.children.length) pending.append(h('span', { class: 'sub' }, '모두 주차했어요! 🎉'));
+  }, e => err.replaceChildren(banner('서버 권한 오류예요. Firebase 규칙(설정 3단계)을 확인해 주세요.', true)));
+}
+function showTV(code, url) {
+  const qr = h('div', {});
+  const tv = h('div', { class: 'tv', onclick: () => tv.remove() }, h('div', { style: 'font-size:28px;font-weight:800' }, 'QR을 찍고 내 자동차를 주차하세요!'), qr, h('div', { class: 'code' }, code), h('div', { class: 'url', style: 'font-size:18px' }, url), h('div', { class: 'sub' }, '화면을 누르면 닫혀요'));
+  document.body.append(tv);
+  const size = Math.min(innerWidth, innerHeight) * 0.55;
+  try { new QRCode(qr, { text: url, width: size, height: size, correctLevel: QRCode.CorrectLevel.M }); } catch {}
+}
+
+/* ====================== 학생 ====================== */
+let room = null, myIdx = null, screen = null, drive = null;
+function startStudent() {
+  app.innerHTML = '';
+  app.append(h('div', { class: 'wrap' }, h('div', { class: 'card' }, '주차장에 연결하는 중…')));
+  const timer = setTimeout(() => { if (room === null && screen === null) { app.innerHTML = ''; app.append(h('div', { class: 'wrap' }, banner('연결이 늦어요. 인터넷 연결을 확인하고 새로고침해 주세요.', true))); } }, 10000);
+  backend.watch(`rooms/${ROOM}`, v => { clearTimeout(timer); room = v; onRoom(); }, () => { clearTimeout(timer); renderStudentNotReady('서버에 들어갈 수 없어요.'); });
+}
+function onRoom() {
+  if (!room || !room.config) { screen = 'missing'; if (drive) { drive.dispose(); drive = null; } app.innerHTML = ''; app.append(h('div', { class: 'wrap' }, h('div', { class: 'card' }, h('h2', {}, '주차장을 찾을 수 없어요'), h('p', {}, `코드 ${ROOM}를 확인하거나 선생님께 물어보세요.`)))); return; }
+  const claims = room.claims || {};
+  const mine = Object.entries(claims).find(([, c]) => c === CLIENT);
+  myIdx = mine ? +mine[0].slice(1) : null;
+  if (myIdx == null) { if (drive) { drive.dispose(); drive = null; } renderJoin(); }
+  else if (screen !== 'drive') startDrive();
+  else if (drive) drive.sync();
+}
+function renderJoin() {
+  screen = 'join';
+  const cfg = room.config, bySeat = seatMap(room), parked = new Set(Object.values(bySeat)), claims = room.claims || {};
+  app.innerHTML = '';
+  const grid = h('div', { class: 'names' }, cfg.names.map((nm, i) => {
+    const taken = parked.has(i) || !!claims['n' + i];
+    return h('button', { class: taken ? 'taken' : '', disabled: taken, onclick: () => pick(i) }, nm, taken ? h('div', { style: 'font-size:12px;font-weight:400' }, parked.has(i) ? '주차 완료' : '선택됨') : null);
+  }));
+  app.append(h('div', { class: 'wrap' },
+    demoBanner(),
+    h('h1', {}, cfg.title || '우리 반 자리 주차장'),
+    cfg.locked ? banner('선생님이 주차장을 닫았어요. 잠시 기다려 주세요.') : null,
+    h('div', { class: 'card' }, h('h2', {}, '내 이름을 눌러 주세요'), h('p', { class: 'sub' }, '한 번 고르면 바꿀 수 없으니 꼭 내 이름을 골라요.'), grid)));
+  async function pick(i) {
+    if (!confirm(`${cfg.names[i]} 맞나요?`)) return;
+    const r = await backend.tx(`rooms/${ROOM}/claims/n${i}`, cur => (cur && cur !== CLIENT) ? undefined : CLIENT);
+    if (!r.committed) alert('앗, 다른 기기에서 이미 이 이름을 골랐어요. 선생님께 말씀드려요.');
+  }
+}
+
+/* ====================== 학생: 3D 운전 ====================== */
+const COLORS = [0xe63946, 0x2a9d8f, 0xf4a261, 0x457b9d, 0x8e44ad, 0x27ae60, 0xe67e22, 0x16a085, 0xd35400, 0x2980b9, 0xc0392b, 0xf1c40f, 0x7f8c8d, 0xff6fa3, 0x00b4d8, 0x6a994e];
+async function startDrive() {
+  screen = 'drive';
+  app.innerHTML = '';
+  const root = h('div', { class: 'drive' });
+  const loading = h('div', { class: 'loading' }, '주차장 준비 중…');
+  root.append(loading); app.append(root);
+  let T;
+  try { T = await import('three'); } catch { loading.textContent = '3D 주차장을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.'; return; }
+  if (screen !== 'drive') return;
+  loading.remove();
+  drive = createDrive(T, root);
+  drive.sync();
+}
+
+function textTex(T, lines, { w = 256, h: H = 128, bg = null, color = '#fff', font = 44 } = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = H;
+  const x = c.getContext('2d');
+  if (bg) { x.fillStyle = bg; const r = 26; x.beginPath(); x.moveTo(r, 0); x.arcTo(w, 0, w, H, r); x.arcTo(w, H, 0, H, r); x.arcTo(0, H, 0, 0, r); x.arcTo(0, 0, w, 0, r); x.fill(); }
+  x.fillStyle = color; x.font = `bold ${font}px "Noto Sans KR","Malgun Gothic",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  lines.forEach((t, i) => x.fillText(t, w / 2, H / 2 + (i - (lines.length - 1) / 2) * font * 1.15));
+  const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; return tex;
+}
+function makeCar(T, color) {
+  const g = new T.Group();
+  const body = new T.Mesh(new T.BoxGeometry(1.8, 0.7, 3.8), new T.MeshLambertMaterial({ color }));
+  body.position.y = 0.65; g.add(body);
+  const cab = new T.Mesh(new T.BoxGeometry(1.5, 0.6, 1.9), new T.MeshLambertMaterial({ color: 0xdfe9f3 }));
+  cab.position.set(0, 1.28, 0.25); g.add(cab);
+  const roof = new T.Mesh(new T.BoxGeometry(1.52, 0.08, 1.7), new T.MeshLambertMaterial({ color }));
+  roof.position.set(0, 1.62, 0.25); g.add(roof);
+  const wg = new T.CylinderGeometry(0.4, 0.4, 0.32, 14); wg.rotateZ(Math.PI / 2);
+  const wm = new T.MeshLambertMaterial({ color: 0x1f2328 });
+  for (const [x, z] of [[-0.88, -1.25], [0.88, -1.25], [-0.88, 1.25], [0.88, 1.25]]) { const m = new T.Mesh(wg, wm); m.position.set(x, 0.4, z); g.add(m); }
+  const hl = new T.MeshBasicMaterial({ color: 0xfff3b0 });
+  for (const x of [-0.55, 0.55]) { const l = new T.Mesh(new T.BoxGeometry(0.42, 0.2, 0.06), hl); l.position.set(x, 0.78, -1.92); g.add(l); }
+  const tl = new T.MeshBasicMaterial({ color: 0xff3b3b });
+  for (const x of [-0.6, 0.6]) { const l = new T.Mesh(new T.BoxGeometry(0.36, 0.16, 0.06), tl); l.position.set(x, 0.78, 1.92); g.add(l); }
+  return g;
+}
+function nameSprite(T, text, mine) {
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: textTex(T, [text], { w: 320, h: 96, bg: mine ? 'rgba(250,204,21,.95)' : 'rgba(20,26,38,.78)', color: mine ? '#1d2433' : '#fff', font: 46 }), depthWrite: false }));
+  if (mine) { sp.scale.set(2.2, 0.66, 1); sp.position.y = 2.15; } else { sp.scale.set(3.4, 1.02, 1); sp.position.y = 2.7; }
+  return sp;
+}
+
+function createDrive(T, root) {
+  const cfg = room.config, L = layout(cfg);
+  const renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  root.prepend(renderer.domElement);
+  const scene = new T.Scene();
+  scene.background = new T.Color(0xbfe3ff);
+  const cam = new T.PerspectiveCamera(55, 1, 0.1, 400);
+  scene.add(new T.HemisphereLight(0xffffff, 0x556677, 2.2));
+  const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(20, 40, 15); scene.add(sun);
+
+  const cx = (L.minX + L.maxX) / 2, cz = (L.minZ + L.maxZ) / 2, wX = L.maxX - L.minX, wZ = L.maxZ - L.minZ;
+  // 바깥 잔디 + 주차장 바닥
+  const grass = new T.Mesh(new T.PlaneGeometry(wX + 80, wZ + 80), new T.MeshLambertMaterial({ color: 0x8fcf7a }));
+  grass.rotation.x = -Math.PI / 2; grass.position.set(cx, -0.02, cz); scene.add(grass);
+  const ground = new T.Mesh(new T.PlaneGeometry(wX, wZ), new T.MeshLambertMaterial({ color: 0x4a4f57 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(cx, 0, cz); scene.add(ground);
+  // 연석
+  const curbM = new T.MeshLambertMaterial({ color: 0xd9dde3 });
+  const curb = (x, z, w, d) => { const m = new T.Mesh(new T.BoxGeometry(w, 0.5, d), curbM); m.position.set(x, 0.25, z); scene.add(m); };
+  curb(cx, L.minZ - 0.3, wX + 1.2, 0.6); curb(cx, L.maxZ + 0.3, wX + 1.2, 0.6); curb(L.minX - 0.3, cz, 0.6, wZ); curb(L.maxX + 0.3, cz, 0.6, wZ);
+  // 칠판
+  const bw = Math.min(L.totalW, 22);
+  const boardM = new T.Mesh(new T.PlaneGeometry(bw, 4.2), new T.MeshBasicMaterial({ map: textTex(T, ['칠판 (앞쪽)'], { w: 1024, h: 200, bg: '#2f5d46', font: 90 }) }));
+  boardM.position.set(cx, 3.2, L.minZ - 0.62); scene.add(boardM);
+  const frame = new T.Mesh(new T.BoxGeometry(bw + 0.6, 4.8, 0.3), new T.MeshLambertMaterial({ color: 0x8a5a2b }));
+  frame.position.set(cx, 3.2, L.minZ - 0.8); scene.add(frame);
+  // 입구 표시
+  const ent = new T.Mesh(new T.PlaneGeometry(8, 2.2), new T.MeshBasicMaterial({ map: textTex(T, ['출발 ▲'], { w: 512, h: 140, color: '#ffffff', font: 80 }), transparent: true }));
+  ent.rotation.x = -Math.PI / 2; ent.position.set(0, 0.02, L.maxZ - 9.5); scene.add(ent);
+
+  // 주차 칸
+  const lineM = new T.MeshBasicMaterial({ color: 0xffffff });
+  const spotObjs = {};
+  for (const s of L.spots) {
+    for (const dx of [-SW / 2, SW / 2]) { const l = new T.Mesh(new T.PlaneGeometry(0.14, SD), lineM); l.rotation.x = -Math.PI / 2; l.position.set(s.x + dx, 0.015, s.z); scene.add(l); }
+    const fillMat = new T.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0 });
+    const fill = new T.Mesh(new T.PlaneGeometry(SW - 0.2, SD - 0.1), fillMat); fill.rotation.x = -Math.PI / 2; fill.position.set(s.x, 0.01, s.z); scene.add(fill);
+    const lbl = new T.Mesh(new T.PlaneGeometry(SW - 0.4, (SW - 0.4) * 0.75), new T.MeshBasicMaterial({ map: textTex(T, [`${s.c + 1}분단`, `${s.r + 1}줄 ${s.s ? '오' : '왼'}`], { w: 256, h: 192, color: 'rgba(255,255,255,.85)', font: 56 }), transparent: true, depthWrite: false }));
+    lbl.rotation.x = -Math.PI / 2; lbl.position.set(s.x, 0.02, s.z + 0.8); scene.add(lbl);
+    spotObjs[s.id] = { s, fillMat };
+  }
+
+  // 내 차
+  const myColor = COLORS[myIdx % COLORS.length];
+  const carMesh = makeCar(T, myColor); scene.add(carMesh);
+  carMesh.add(nameSprite(T, '나', true));
+  const spawn = { x: 0, z: L.maxZ - 4.5, h: 0 };
+  const car = { x: spawn.x, z: spawn.z, h: 0, v: 0 };
+
+  // 다른 학생 차
+  const others = {}; let obstacles = [];
+  let mySeat = null, parkedAnim = null, overlay = null, camMode = 'chase', busy = false, toastT = 0;
+
+  // HUD
+  const seatPill = h('div', { class: 'pill' }, cfg.names[myIdx]);
+  const viewBtn = h('button', { class: 'pill', style: 'border:none' }, '🗺 전체 보기');
+  const hint = h('div', { class: 'hint' }, '빈 칸에 차를 세우고 ‘주차하기’를 눌러요');
+  const parkBtn = h('button', { class: 'parkbtn', disabled: true }, '🅿 주차하기');
+  const keys = { up: 0, down: 0, left: 0, right: 0 };
+  const mkBtn = (label, k) => { const b = h('button', {}, label);
+    const on = e => { e.preventDefault(); keys[k] = 1; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch {} };
+    const off = () => { keys[k] = 0; b.classList.remove('on'); };
+    b.addEventListener('pointerdown', on); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, off); b.addEventListener('contextmenu', e => e.preventDefault()); return b; };
+  const padL = h('div', { class: 'pad l' }, mkBtn('◀', 'left'), mkBtn('▶', 'right'));
+  const padR = h('div', { class: 'pad r' }, mkBtn('▼', 'down'), mkBtn('▲', 'up'));
+  const leaveBtn = h('button', { class: 'pill', style: 'border:none;font-weight:400;font-size:13px' }, '이름 다시 고르기');
+  root.append(h('div', { class: 'hud-top' }, h('div', { class: 'row' }, seatPill, leaveBtn), viewBtn), hint, padL, padR, parkBtn);
+  viewBtn.onclick = () => { camMode = camMode === 'chase' ? 'top' : 'chase'; viewBtn.textContent = camMode === 'chase' ? '🗺 전체 보기' : '🚗 운전 시점'; };
+  leaveBtn.onclick = async () => { if (mySeat) return; if (confirm('이름을 잘못 골랐나요? 이름 고르기 화면으로 돌아갈까요?')) await backend.remove(`rooms/${ROOM}/claims/n${myIdx}`); };
+
+  const keyMap = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+  const kd = e => { if (keyMap[e.code]) { keys[keyMap[e.code]] = 1; e.preventDefault(); } else if ((e.code === 'Space' || e.code === 'Enter') && !parkBtn.disabled) { e.preventDefault(); park(); } };
+  const ku = e => { if (keyMap[e.code]) { keys[keyMap[e.code]] = 0; e.preventDefault(); } };
+  addEventListener('keydown', kd); addEventListener('keyup', ku);
+  const blur = () => { for (const k in keys) keys[k] = 0; }; addEventListener('blur', blur);
+  parkBtn.onclick = () => park();
+
+  function toast(msg) { const t = h('div', { class: 'toast' }, msg); root.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 2600); }
+
+  function seatTaken(sid) { const v = room?.seats?.[sid]; return v && v.n != null ? v.n : null; }
+  function spotUnder() { for (const s of L.spots) if (Math.abs(car.x - s.x) < SW / 2 - 0.35 && Math.abs(car.z - s.z) < SD / 2 - 0.45) return s; return null; }
+
+  async function park() {
+    const s = spotUnder(); if (!s || busy || mySeat || room?.config?.locked) return;
+    busy = true; parkBtn.disabled = true;
+    try {
+      const r = await backend.tx(`rooms/${ROOM}/seats`, cur => {
+        cur = cur || {};
+        if (cur[s.id]) return undefined;
+        if (Object.values(cur).some(v => v && v.n === myIdx)) return undefined;
+        cur[s.id] = { n: myIdx, t: Date.now() }; return cur;
+      });
+      if (!r.committed) {
+        const v = r.value || {};
+        const mine = Object.entries(v).find(([, x]) => x && x.n === myIdx);
+        if (!mine) toast(v[s.id] ? `앗! ${iga(cfg.names[v[s.id].n] ?? '다른 친구')} 먼저 주차했어요` : '주차하지 못했어요. 다시 해 볼까요?');
+      }
+    } catch (e) { toast('연결이 불안정해요. 다시 눌러 주세요.'); }
+    busy = false;
+  }
+
+  function showResult(sid) {
+    if (overlay) overlay.remove();
+    overlay = h('div', { class: 'overlay' }, h('div', { class: 'card' },
+      h('div', { style: 'font-size:46px' }, '🎉'),
+      h('div', { class: 'big-msg' }, '주차 완료!'),
+      h('div', { class: 'seat-msg' }, `${cfg.names[myIdx]}의 자리: ${sidLabel(sid)}`),
+      h('div', { style: 'overflow-x:auto' }, seatGrid(cfg, room, { mine: sid })),
+      h('div', { style: 'height:14px' }),
+      h('button', { class: 'pri', onclick: () => { overlay.remove(); overlay = null; } }, '주차장 구경하기')));
+    root.append(overlay);
+  }
+
+  function sync() {
+    if (!room || !room.config) return;
+    const bySeat = seatMap(room);
+    // 내 자리
+    const myEntry = Object.entries(bySeat).find(([, n]) => n === myIdx);
+    const newSeat = myEntry ? myEntry[0] : null;
+    if (newSeat && newSeat !== mySeat) {
+      const s = L.spots.find(p => p.id === newSeat);
+      const fresh = mySeat === null && (Math.abs(car.x - s.x) < 6 && Math.abs(car.z - s.z) < 6);
+      mySeat = newSeat;
+      if (fresh) parkedAnim = { fx: car.x, fz: car.z, fh: car.h, tx: s.x, tz: s.z, t: 0 }; else { car.x = s.x; car.z = s.z; car.h = 0; }
+      car.v = 0; showResult(newSeat);
+    } else if (!newSeat && mySeat) {
+      mySeat = null; parkedAnim = null; if (overlay) { overlay.remove(); overlay = null; }
+      car.x = spawn.x; car.z = spawn.z; car.h = 0; car.v = 0;
+      toast('선생님이 자리를 비웠어요. 다시 주차해 주세요!');
+    }
+    seatPill.textContent = mySeat ? `${cfg.names[myIdx]} · ${sidLabel(mySeat)}` : cfg.names[myIdx];
+    leaveBtn.style.display = mySeat ? 'none' : '';
+    // 다른 차
+    for (const [sid, o] of Object.entries(others)) if (bySeat[sid] !== o.n || bySeat[sid] === myIdx) { scene.remove(o.mesh); delete others[sid]; }
+    for (const [sid, n] of Object.entries(bySeat)) {
+      if (n === myIdx || others[sid]) continue;
+      const s = L.spots.find(p => p.id === sid); if (!s) continue;
+      const m = makeCar(T, COLORS[n % COLORS.length]); m.position.set(s.x, 0, s.z);
+      m.add(nameSprite(T, cfg.names[n] ?? '?', false)); scene.add(m); others[sid] = { n, mesh: m };
+    }
+    obstacles = Object.keys(others).map(sid => { const s = L.spots.find(p => p.id === sid); return { x: s.x, z: s.z, hx: 0.95, hz: 1.95 }; });
+  }
+
+  function resolve() {
+    let hit = false;
+    for (let it = 0; it < 3; it++) for (const o of [1.05, -1.05]) {
+      const fx = Math.sin(car.h), fz = -Math.cos(car.h), r = 0.98;
+      const px = car.x + fx * o, pz = car.z + fz * o;
+      if (px - r < L.minX) { car.x += L.minX - (px - r); hit = true; }
+      if (px + r > L.maxX) { car.x -= (px + r) - L.maxX; hit = true; }
+      if (pz - r < L.minZ) { car.z += L.minZ - (pz - r); hit = true; }
+      if (pz + r > L.maxZ) { car.z -= (pz + r) - L.maxZ; hit = true; }
+      for (const b of obstacles) {
+        const qx = car.x + fx * o, qz = car.z + fz * o;
+        const nx = clamp(qx, b.x - b.hx, b.x + b.hx), nz = clamp(qz, b.z - b.hz, b.z + b.hz);
+        let dx = qx - nx, dz = qz - nz; const d = Math.hypot(dx, dz);
+        if (d < r) {
+          hit = true;
+          if (d < 1e-4) { dx = qx - b.x; dz = qz - b.z; const dd = Math.hypot(dx, dz) || 1; car.x += dx / dd * 0.4; car.z += dz / dd * 0.4; }
+          else { car.x += dx / d * (r - d); car.z += dz / d * (r - d); }
+        }
+      }
+    }
+    if (hit) car.v *= 0.55;
+  }
+
+  function step(dt) {
+    if (parkedAnim) {
+      const a = parkedAnim; a.t = Math.min(1, a.t + dt / 0.7); const e = 1 - Math.pow(1 - a.t, 3);
+      car.x = a.fx + (a.tx - a.fx) * e; car.z = a.fz + (a.tz - a.fz) * e;
+      let dh = Math.atan2(Math.sin(-a.fh), Math.cos(-a.fh)); car.h = a.fh + dh * e;
+      if (a.t >= 1) parkedAnim = null; return;
+    }
+    if (mySeat || room?.config?.locked) { car.v = 0; return; }
+    const MAXF = 11, MAXR = 5.5;
+    if (keys.up && !keys.down) car.v += (car.v < 0 ? 20 : 11) * dt;
+    else if (keys.down && !keys.up) car.v -= (car.v > 0 ? 20 : 8) * dt;
+    else car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), 9 * dt);
+    car.v = clamp(car.v, -MAXR, MAXF);
+    const st = keys.right - keys.left;
+    car.h += st * 2.3 * dt * clamp(car.v / 4, -1, 1);
+    car.x += Math.sin(car.h) * car.v * dt; car.z += -Math.cos(car.h) * car.v * dt;
+    resolve();
+  }
+
+  function hud() {
+    for (const o of Object.values(spotObjs)) o.fillMat.opacity = 0;
+    if (room?.config?.locked && !mySeat) { parkBtn.disabled = true; hint.textContent = '🔒 선생님이 주차장을 닫았어요'; return; }
+    if (mySeat) { parkBtn.style.display = 'none'; hint.textContent = `내 자리: ${sidLabel(mySeat)}`; return; }
+    parkBtn.style.display = '';
+    const s = spotUnder();
+    if (!s) { parkBtn.disabled = true; hint.textContent = '빈 칸에 차를 세우고 ‘주차하기’를 눌러요'; return; }
+    const tn = seatTaken(s.id), so = spotObjs[s.id];
+    if (tn != null) { so.fillMat.color.set(0xef4444); so.fillMat.opacity = 0.45; parkBtn.disabled = true; hint.textContent = `여기는 ${cfg.names[tn]}의 자리예요`; return; }
+    so.fillMat.color.set(0x22c55e); so.fillMat.opacity = 0.5;
+    const slow = Math.abs(car.v) < 1.2;
+    parkBtn.disabled = !slow || busy;
+    hint.textContent = slow ? `${sidLabel(s.id)} — 여기로 할까요?` : '멈추면 주차할 수 있어요';
+  }
+
+  const look = new T.Vector3(), tgt = new T.Vector3(), curLook = new T.Vector3(car.x, 0, car.z - 4);
+  cam.position.set(car.x, 7, car.z + 9);
+  function camera(dt) {
+    const fx = Math.sin(car.h), fz = -Math.cos(car.h);
+    if (camMode === 'chase') { tgt.set(car.x - fx * 9, 6.5, car.z - fz * 9); look.set(car.x + fx * 4, 0.6, car.z + fz * 4); }
+    else { const span = Math.max(wX * 0.75, wZ * 0.95); tgt.set(cx, span * 1.05, cz + span * 0.38); look.set(cx, 0, cz - 1); }
+    const k = 1 - Math.exp(-dt * 4);
+    cam.position.lerp(tgt, k); curLook.lerp(look, k); cam.lookAt(curLook);
+  }
+  function resize() { const w = root.clientWidth, hh = root.clientHeight; renderer.setSize(w, hh); cam.aspect = w / hh; cam.updateProjectionMatrix(); }
+  addEventListener('resize', resize); resize();
+
+  let last = performance.now(), raf = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    step(dt); hud();
+    carMesh.position.set(car.x, 0, car.z); carMesh.rotation.y = -car.h;
+    camera(dt); renderer.render(scene, cam);
+    raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+
+  return {
+    sync,
+    dispose() { cancelAnimationFrame(raf); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', blur); removeEventListener('resize', resize); renderer.dispose(); root.remove(); screen = null; },
+    _debug: { car, keys, park, L }
+  };
+}
+window.__pk = { get drive() { return drive; } };
+
+boot();
+</script>
+</body>
+</html>
